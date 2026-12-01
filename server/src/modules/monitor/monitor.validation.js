@@ -1,0 +1,39 @@
+import { z } from "zod";
+
+const monitorMethods = [
+  "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE",
+];
+
+const monitorUrlSchema = z.string()
+  .url("Please enter a valid URL")
+  .refine((value) => {
+    try {
+      const url = new URL(value);
+
+      return (
+        (url.protocol === "https:" || url.protocol === "http:") &&
+        !url.username &&
+        !url.password
+      );
+    } catch {
+      return false;
+    }
+  }, "Only HTTP and HTTPS URLs without credentials are allowed");
+
+export const createMonitorSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  url: monitorUrlSchema,
+  method: z.enum(monitorMethods).default("GET"),
+  intervalSeconds: z.number().int().min(30).max(3600).default(60),
+  timeoutMs: z.number().int().min(1000).max(30000).default(10000),
+});
+
+export const updateMonitorSchema = z.object({
+  name: z.string().trim().min(2).max(100).optional(),
+  url: monitorUrlSchema.optional(),
+  method: z.enum(monitorMethods).optional(),
+  intervalSeconds: z.number().int().min(30).max(3600).optional(),
+  timeoutMs: z.number().int().min(1000).max(30000).optional(),
+}).refine((data) => Object.keys(data).length > 0, {
+  message: "At least one field is required",
+});
