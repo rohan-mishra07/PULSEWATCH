@@ -87,3 +87,63 @@ test("accepts a partial monitor update", () => {
 
   assert.equal(result.success, true);
 });
+
+
+
+
+
+test("rejects monitor names shorter than 2 characters", () => {
+  const result = createMonitorSchema.safeParse({
+    name: "A",
+    url: "https://example.com",
+  });
+
+  assert.equal(result.success, false);
+});
+
+test("rejects monitor names longer than 100 characters", () => {
+  const result = createMonitorSchema.safeParse({
+    name: "A".repeat(101),
+    url: "https://example.com",
+  });
+
+  assert.equal(result.success, false);
+});
+
+test("rejects intervals above 3600 seconds", () => {
+  const result = createMonitorSchema.safeParse({
+    name: "Example Website",
+    url: "https://example.com",
+    intervalSeconds: 3601,
+  });
+
+  assert.equal(result.success, false);
+});
+
+test("rejects timeouts above 30000 milliseconds", () => {
+  const result = createMonitorSchema.safeParse({
+    name: "Example Website",
+    url: "https://example.com",
+    timeoutMs: 30001,
+  });
+
+  assert.equal(result.success, false);
+});
+
+test("rejects invalid URL formats", () => {
+  const result = createMonitorSchema.safeParse({
+    name: "Example Website",
+    url: "not-a-valid-url",
+  });
+
+  assert.equal(result.success, false);
+});
+
+test("rejects an empty monitor name", () => {
+  const result = createMonitorSchema.safeParse({
+    name: "",
+    url: "https://example.com",
+  });
+
+  assert.equal(result.success, false);
+});
