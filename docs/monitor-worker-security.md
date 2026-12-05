@@ -82,22 +82,36 @@ The worker should run with limited network permissions and should not have unres
 
 ## 10. Implementation Checklist
 
-Before enabling production monitoring:
-
-- [ ] Implement URL and hostname validation.
-- [ ] Implement IPv4 and IPv6 address checks.
-- [ ] Add DNS resolution validation.
-- [ ] Prevent DNS rebinding.
+- [x] Implement basic URL and hostname validation.
+- [x] Implement IPv4 private and reserved range screening.
+- [x] Add DNS resolution and IPv4 result validation.
+- [ ] Implement complete IPv6 address checks.
+- [ ] Prevent DNS rebinding through connection IP pinning.
 - [ ] Validate redirect destinations.
 - [ ] Configure request timeouts.
 - [ ] Limit response sizes and concurrency.
-- [ ] Add security-focused automated tests.
+- [x] Add initial security-focused automated tests.
 - [ ] Verify network-level restrictions.
 
-## 11. Current Status
 
-This document defines the security requirements for the planned PulseWatch Background Monitor Worker.
+## 11. Current Implementation Status
 
-The protections listed here are design requirements, not yet implemented features.
+The following foundational protections have been implemented:
 
-Implementation and testing must be completed before enabling outbound monitoring requests.
+- [x] Basic URL and hostname validation.
+- [x] IPv4 private and reserved range screening.
+- [x] DNS resolution using Node.js DNS APIs.
+- [x] Validation of all returned IPv4 addresses.
+- [x] Automated security tests for URL and DNS validation.
+
+The following protections are still pending:
+
+- [ ] Complete IPv6 address-range validation.
+- [ ] DNS rebinding protection and connection IP pinning.
+- [ ] Redirect destination validation.
+- [ ] Approved port restrictions.
+- [ ] Request timeouts and response size limits.
+- [ ] Worker concurrency and retry controls.
+- [ ] Network-level restrictions.
+
+**Important:** The current implementation is not complete SSRF protection. Do not enable outbound monitoring requests until the remaining protections are implemented and tested.
