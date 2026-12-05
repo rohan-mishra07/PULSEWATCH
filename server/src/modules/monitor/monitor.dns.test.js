@@ -1,0 +1,71 @@
+
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { resolveSafeHostname } from "./monitor.dns.js";
+
+test("accepts a hostname resolving to a public IPv4 address", async () => {
+  const fakeLookup = async () => [
+    { address: "93.184.216.34", family: 4 },
+  ];
+
+  const result = await resolveSafeHostname(
+    "example.com",
+    fakeLookup
+  );
+
+  assert.equal(result.length, 1);
+  assert.equal(result[0].address, "93.184.216.34");
+});
+
+test("rejects a hostname resolving to a private IPv4 address", async () => {
+  const fakeLookup = async () => [
+    { address: "192.168.1.10", family: 4 },
+  ];
+
+  await assert.rejects(
+    resolveSafeHostname("example.com", fakeLookup),
+    /blocked IP address/
+  );
+});
+
+test("rejects a hostname if any result is blocked", async () => {
+  const fakeLookup = async () => [
+    { address: "93.184.216.34", family: 4 },
+    { address: "127.0.0.1", family: 4 },
+  ];
+
+  await assert.rejects(
+    resolveSafeHostname("example.com", fakeLookup),
+    /blocked IP address/
+  );
+});
+
+test("rejects IPv6 DNS results until supported", async () => {
+  const fakeLookup = async () => [
+    { address: "2606:2800:220:1:248:1893:25c8:1946", family: 6 },
+  ];
+
+  await assert.rejects(
+    resolveSafeHostname("example.com", fakeLookup),
+    /IPv6 DNS results are not supported/
+  );
+});
+
+test("rejects empty DNS results", async () => {
+  const fakeLookup = async () => [];
+
+  await assert.rejects(
+    resolveSafeHostname("example.com", fakeLookup),
+    /did not resolve/
+  );
+});
+
+test("rejects IP literals as DNS hostnames", async () => {
+  const fakeLookup = async () => [];
+
+  await assert.rejects(
+    resolveSafeHostname("127.0.0.1", fakeLookup),
+    /valid DNS hostname/
+  );
+});

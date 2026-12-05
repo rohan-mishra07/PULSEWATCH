@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test src/modules/monitor/monitor.validation.test.js src/modules/monitor/monitor.security.test.js",
+    "test": "node --test src/modules/monitor/monitor.validation.test.js src/modules/monitor/monitor.security.test.js src/modules/monitor/monitor.dns.test.js",
     "dev": "nodemon src/server.js",
     "start": "node src/server.js"
   },

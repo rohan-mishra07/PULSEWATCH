@@ -1,0 +1,38 @@
+
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
+
+import { isBlockedIPv4 } from "./monitor.security.js";
+
+// Resolve a hostname and reject blocked IP addresses.
+export async function resolveSafeHostname(hostname, dnsLookup = lookup) {
+  const normalized = hostname.toLowerCase().replace(/\.$/, "");
+
+  if (!normalized || isIP(normalized)) {
+    throw new Error("A valid DNS hostname is required");
+  }
+
+  const addresses = await dnsLookup(normalized, {
+    all: true,
+    verbatim: true,
+  });
+
+  if (addresses.length === 0) {
+    throw new Error("Hostname did not resolve to any IP address");
+  }
+
+  for (const address of addresses) {
+    if (
+      address.family === 4 &&
+      isBlockedIPv4(address.address)
+    ) {
+      throw new Error("Hostname resolves to a blocked IP address");
+    }
+
+    if (address.family === 6) {
+      throw new Error("IPv6 DNS results are not supported yet");
+    }
+  }
+
+  return addresses;
+}

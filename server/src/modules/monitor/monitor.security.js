@@ -19,7 +19,7 @@ function ipv4ToNumber(address) {
 }
 
 // Check whether an IPv4 address belongs to a blocked range.
-function isBlockedIPv4(address) {
+export function isBlockedIPv4(address) {
   const ip = ipv4ToNumber(address);
 
   const blockedRanges = [
