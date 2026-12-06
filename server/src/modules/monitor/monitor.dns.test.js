@@ -69,3 +69,19 @@ test("rejects IP literals as DNS hostnames", async () => {
     /valid DNS hostname/
   );
 });
+
+test("normalizes hostname before DNS lookup", async () => {
+  let receivedHostname;
+
+  const fakeLookup = async (hostname) => {
+    receivedHostname = hostname;
+
+    return [
+      { address: "93.184.216.34", family: 4 },
+    ];
+  };
+
+  await resolveSafeHostname("EXAMPLE.COM.", fakeLookup);
+
+  assert.equal(receivedHostname, "example.com");
+});
