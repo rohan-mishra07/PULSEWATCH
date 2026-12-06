@@ -12,10 +12,18 @@ export async function resolveSafeHostname(hostname, dnsLookup = lookup) {
     throw new Error("A valid DNS hostname is required");
   }
 
-  const addresses = await dnsLookup(normalized, {
-    all: true,
-    verbatim: true,
-  });
+  let addresses;
+
+  try {
+    addresses = await dnsLookup(normalized, {
+      all: true,
+      verbatim: true,
+    });
+  } catch (error) {
+    throw new Error("DNS lookup failed for hostname", {
+      cause: error,
+    });
+  }
 
   if (addresses.length === 0) {
     throw new Error("Hostname did not resolve to any IP address");

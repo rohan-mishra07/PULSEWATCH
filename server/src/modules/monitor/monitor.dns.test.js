@@ -85,3 +85,21 @@ test("normalizes hostname before DNS lookup", async () => {
 
   assert.equal(receivedHostname, "example.com");
 });
+
+
+test("wraps DNS lookup failures with a clear error", async () => {
+  const dnsError = new Error("Network unavailable");
+
+  const fakeLookup = async () => {
+    throw dnsError;
+  };
+
+  await assert.rejects(
+    resolveSafeHostname("example.com", fakeLookup),
+    (error) => {
+      assert.equal(error.message, "DNS lookup failed for hostname");
+      assert.equal(error.cause, dnsError);
+      return true;
+    }
+  );
+});
