@@ -114,3 +114,12 @@ test("rejects DNS results with an unsupported address family", async () => {
     /unsupported address family/
   );
 });
+
+test("rejects invalid DNS lookup responses", async () => {
+  const fakeLookup = async () => null;
+
+  await assert.rejects(
+    resolveSafeHostname("example.com", fakeLookup),
+    /DNS lookup returned an invalid response/
+  );
+});

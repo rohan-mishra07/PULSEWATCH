@@ -1,4 +1,3 @@
-
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
@@ -25,6 +24,10 @@ export async function resolveSafeHostname(hostname, dnsLookup = lookup) {
     });
   }
 
+  if (!Array.isArray(addresses)) {
+    throw new Error("DNS lookup returned an invalid response");
+  }
+
   if (addresses.length === 0) {
     throw new Error("Hostname did not resolve to any IP address");
   }
@@ -37,7 +40,7 @@ export async function resolveSafeHostname(hostname, dnsLookup = lookup) {
       throw new Error("Hostname resolves to a blocked IP address");
     }
 
-      if (address.family !== 4 && address.family !== 6) {
+    if (address.family !== 4 && address.family !== 6) {
       throw new Error("DNS result has an unsupported address family");
     }
 
