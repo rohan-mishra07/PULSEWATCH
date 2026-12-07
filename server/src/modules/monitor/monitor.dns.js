@@ -37,6 +37,10 @@ export async function resolveSafeHostname(hostname, dnsLookup = lookup) {
       throw new Error("Hostname resolves to a blocked IP address");
     }
 
+      if (address.family !== 4 && address.family !== 6) {
+      throw new Error("DNS result has an unsupported address family");
+    }
+
     if (address.family === 6) {
       throw new Error("IPv6 DNS results are not supported yet");
     }
