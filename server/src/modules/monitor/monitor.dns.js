@@ -5,6 +5,14 @@ import { isBlockedIPv4 } from "./monitor.security.js";
 
 // Resolve a hostname and reject blocked IP addresses.
 export async function resolveSafeHostname(hostname, dnsLookup = lookup) {
+  if (
+    typeof hostname !== "string" ||
+    hostname.length === 0 ||
+    hostname.trim() !== hostname
+  ) {
+    throw new Error("A valid DNS hostname is required");
+  }
+
   const normalized = hostname.toLowerCase().replace(/\.$/, "");
 
   if (!normalized || isIP(normalized)) {

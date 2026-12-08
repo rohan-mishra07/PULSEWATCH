@@ -123,3 +123,22 @@ test("rejects invalid DNS lookup responses", async () => {
     /DNS lookup returned an invalid response/
   );
 });
+
+test("rejects invalid hostname inputs", async () => {
+  const fakeLookup = async () => [];
+
+  const invalidHostnames = [
+    null,
+    123,
+    "",
+    " example.com",
+    "example.com ",
+  ];
+
+  for (const hostname of invalidHostnames) {
+    await assert.rejects(
+      resolveSafeHostname(hostname, fakeLookup),
+      /A valid DNS hostname is required/
+    );
+  }
+});
