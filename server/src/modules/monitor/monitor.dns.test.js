@@ -142,3 +142,45 @@ test("rejects invalid hostname inputs", async () => {
     );
   }
 });
+
+test("rejects null DNS address records", async () => {
+  const fakeLookup = async () => [null];
+
+  await assert.rejects(
+    resolveSafeHostname("example.com", fakeLookup),
+    /invalid address record/
+  );
+});
+
+test("rejects DNS records with missing addresses", async () => {
+  const fakeLookup = async () => [
+    { family: 4 },
+  ];
+
+  await assert.rejects(
+    resolveSafeHostname("example.com", fakeLookup),
+    /invalid address record/
+  );
+});
+
+test("rejects DNS records with invalid IP addresses", async () => {
+  const fakeLookup = async () => [
+    { address: "not-an-ip", family: 4 },
+  ];
+
+  await assert.rejects(
+    resolveSafeHostname("example.com", fakeLookup),
+    /invalid address record/
+  );
+});
+
+test("rejects DNS records with mismatched IP families", async () => {
+  const fakeLookup = async () => [
+    { address: "93.184.216.34", family: 6 },
+  ];
+
+  await assert.rejects(
+    resolveSafeHostname("example.com", fakeLookup),
+    /invalid address record/
+  );
+});

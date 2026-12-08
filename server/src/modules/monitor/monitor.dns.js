@@ -42,14 +42,26 @@ export async function resolveSafeHostname(hostname, dnsLookup = lookup) {
 
   for (const address of addresses) {
     if (
-      address.family === 4 &&
-      isBlockedIPv4(address.address)
+      !address ||
+      typeof address !== "object" ||
+      typeof address.address !== "string"
     ) {
-      throw new Error("Hostname resolves to a blocked IP address");
+      throw new Error("DNS result contains an invalid address record");
     }
 
     if (address.family !== 4 && address.family !== 6) {
       throw new Error("DNS result has an unsupported address family");
+    }
+
+    if (isIP(address.address) !== address.family) {
+      throw new Error("DNS result contains an invalid address record");
+    }
+
+    if (
+      address.family === 4 &&
+      isBlockedIPv4(address.address)
+    ) {
+      throw new Error("Hostname resolves to a blocked IP address");
     }
 
     if (address.family === 6) {
