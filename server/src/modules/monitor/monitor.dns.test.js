@@ -86,7 +86,6 @@ test("normalizes hostname before DNS lookup", async () => {
   assert.equal(receivedHostname, "example.com");
 });
 
-
 test("wraps DNS lookup failures with a clear error", async () => {
   const dnsError = new Error("Network unavailable");
 
@@ -183,4 +182,23 @@ test("rejects DNS records with mismatched IP families", async () => {
     resolveSafeHostname("example.com", fakeLookup),
     /invalid address record/
   );
+});
+
+test("requests all DNS records without reordering results", async () => {
+  let receivedOptions;
+
+  const fakeLookup = async (hostname, options) => {
+    receivedOptions = options;
+
+    return [
+      { address: "93.184.216.34", family: 4 },
+    ];
+  };
+
+  await resolveSafeHostname("example.com", fakeLookup);
+
+  assert.deepEqual(receivedOptions, {
+    all: true,
+    verbatim: true,
+  });
 });
