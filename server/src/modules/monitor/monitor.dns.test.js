@@ -202,3 +202,43 @@ test("requests all DNS records without reordering results", async () => {
     verbatim: true,
   });
 });
+
+
+test("rejects hostnames with empty labels", async () => {
+  await assert.rejects(
+    resolveSafeHostname("example..com", async () => []),
+    /valid DNS hostname/
+  );
+});
+
+test("rejects DNS labels longer than 63 characters", async () => {
+  const hostname = `${"a".repeat(64)}.com`;
+
+  await assert.rejects(
+    resolveSafeHostname(hostname, async () => []),
+    /valid DNS hostname/
+  );
+});
+
+test("rejects hostnames longer than 253 characters", async () => {
+  const hostname = [
+    "a".repeat(63),
+    "b".repeat(63),
+    "c".repeat(63),
+    "d".repeat(63),
+  ].join(".");
+
+  await assert.rejects(
+    resolveSafeHostname(hostname, async () => []),
+    /valid DNS hostname/
+  );
+});
+
+test("rejects DNS labels starting or ending with hyphens", async () => {
+  for (const hostname of ["-bad.example.com", "bad-.example.com"]) {
+    await assert.rejects(
+      resolveSafeHostname(hostname, async () => []),
+      /valid DNS hostname/
+    );
+  }
+});

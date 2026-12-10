@@ -3,6 +3,23 @@ import { isIP } from "node:net";
 
 import { isBlockedIPv4 } from "./monitor.security.js";
 
+// Validate DNS hostname label structure and length.
+function isValidDnsHostname(hostname) {
+  if (hostname.length > 253) {
+    return false;
+  }
+
+  const labels = hostname.split(".");
+
+  return labels.every((label) => {
+    return (
+      label.length >= 1 &&
+      label.length <= 63 &&
+      /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(label)
+    );
+  });
+}
+
 // Resolve a hostname and reject blocked IP addresses.
 export async function resolveSafeHostname(hostname, dnsLookup = lookup) {
   if (
@@ -15,7 +32,11 @@ export async function resolveSafeHostname(hostname, dnsLookup = lookup) {
 
   const normalized = hostname.toLowerCase().replace(/\.$/, "");
 
-  if (!normalized || isIP(normalized)) {
+  if (
+    !normalized ||
+    isIP(normalized) ||
+    !isValidDnsHostname(normalized)
+  ) {
     throw new Error("A valid DNS hostname is required");
   }
 
