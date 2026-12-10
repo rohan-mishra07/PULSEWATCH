@@ -94,3 +94,15 @@ test("rejects malformed URLs", () => {
     false
   );
 });
+
+test("rejects reserved local hostnames", () => {
+  const blockedUrls = [
+    "http://localhost.localdomain",
+    "http://printer.local",
+    "http://api.LOCALHOST",
+  ];
+
+  for (const url of blockedUrls) {
+    assert.equal(isSafeMonitorUrl(url), false, url);
+  }
+});
