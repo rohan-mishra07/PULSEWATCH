@@ -128,3 +128,15 @@ test("rejects additional reserved IPv4 address ranges", () => {
     );
   }
 });
+
+test("rejects alternative IPv4 representations of loopback", () => {
+  const loopbackUrls = [
+    "http://127.1",
+    "http://0177.0.0.1",
+    "http://0x7f000001",
+  ];
+
+  for (const url of loopbackUrls) {
+    assert.equal(isSafeMonitorUrl(url), false, url);
+  }
+});
