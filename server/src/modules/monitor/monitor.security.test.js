@@ -106,3 +106,25 @@ test("rejects reserved local hostnames", () => {
     assert.equal(isSafeMonitorUrl(url), false, url);
   }
 });
+
+test("rejects additional reserved IPv4 address ranges", () => {
+  const blockedAddresses = [
+    "100.64.0.1",
+    "100.127.255.254",
+    "198.18.0.1",
+    "198.19.255.254",
+    "192.0.2.1",
+    "198.51.100.1",
+    "203.0.113.1",
+    "224.0.0.1",
+    "240.0.0.1",
+  ];
+
+  for (const address of blockedAddresses) {
+    assert.equal(
+      isSafeMonitorUrl(`http://${address}`),
+      false,
+      address
+    );
+  }
+});
