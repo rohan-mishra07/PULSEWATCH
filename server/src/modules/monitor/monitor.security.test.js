@@ -140,3 +140,17 @@ test("rejects alternative IPv4 representations of loopback", () => {
     assert.equal(isSafeMonitorUrl(url), false, url);
   }
 });
+
+
+test("rejects non-string URL inputs", () => {
+  const invalidInputs = [
+    null,
+    123,
+    { toString: () => "https://example.com" },
+    new String("https://example.com"),
+  ];
+
+  for (const value of invalidInputs) {
+    assert.equal(isSafeMonitorUrl(value), false);
+  }
+});
