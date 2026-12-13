@@ -58,6 +58,10 @@ function isBlockedHostname(hostname) {
 }
 
 export function isSafeMonitorUrl(value) {
+  if (typeof value !== "string") {
+    return false;
+  }
+
   let url;
 
   try {
