@@ -147,3 +147,22 @@ test("rejects an empty monitor name", () => {
 
   assert.equal(result.success, false);
 });
+
+test("rejects unknown fields when creating a monitor", () => {
+  const result = createMonitorSchema.safeParse({
+    name: "Example Website",
+    url: "https://example.com",
+    admin: true,
+  });
+
+  assert.equal(result.success, false);
+});
+
+test("rejects unknown fields when updating a monitor", () => {
+  const result = updateMonitorSchema.safeParse({
+    name: "Updated Website",
+    admin: true,
+  });
+
+  assert.equal(result.success, false);
+});

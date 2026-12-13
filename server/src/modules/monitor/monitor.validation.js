@@ -26,7 +26,7 @@ export const createMonitorSchema = z.object({
   method: z.enum(monitorMethods).default("GET"),
   intervalSeconds: z.number().int().min(30).max(3600).default(60),
   timeoutMs: z.number().int().min(1000).max(30000).default(10000),
-});
+}).strict();
 
 export const updateMonitorSchema = z.object({
   name: z.string().trim().min(2).max(100).optional(),
@@ -34,6 +34,6 @@ export const updateMonitorSchema = z.object({
   method: z.enum(monitorMethods).optional(),
   intervalSeconds: z.number().int().min(30).max(3600).optional(),
   timeoutMs: z.number().int().min(1000).max(30000).optional(),
-}).refine((data) => Object.keys(data).length > 0, {
+}).strict().refine((data) => Object.keys(data).length > 0, {
   message: "At least one field is required",
 });
