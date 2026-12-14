@@ -189,3 +189,29 @@ test("rejects unsupported methods during monitor updates", () => {
 
   assert.equal(result.success, false);
 });
+
+// Contribution 2: Numeric monitor update validation tests
+
+test("rejects decimal monitor intervals during updates", () => {
+  const result = updateMonitorSchema.safeParse({
+    intervalSeconds: 30.5,
+  });
+
+  assert.equal(result.success, false);
+});
+
+test("rejects string timeouts during monitor updates", () => {
+  const result = updateMonitorSchema.safeParse({
+    timeoutMs: "5000",
+  });
+
+  assert.equal(result.success, false);
+});
+
+test("rejects monitor update timeouts above 30000 milliseconds", () => {
+  const result = updateMonitorSchema.safeParse({
+    timeoutMs: 30001,
+  });
+
+  assert.equal(result.success, false);
+});
