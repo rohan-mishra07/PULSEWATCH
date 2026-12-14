@@ -1,3 +1,4 @@
+
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -88,10 +89,6 @@ test("accepts a partial monitor update", () => {
   assert.equal(result.success, true);
 });
 
-
-
-
-
 test("rejects monitor names shorter than 2 characters", () => {
   const result = createMonitorSchema.safeParse({
     name: "A",
@@ -162,6 +159,32 @@ test("rejects unknown fields when updating a monitor", () => {
   const result = updateMonitorSchema.safeParse({
     name: "Updated Website",
     admin: true,
+  });
+
+  assert.equal(result.success, false);
+});
+
+// Contribution 1: Monitor update validation tests
+
+test("rejects whitespace-only names during monitor updates", () => {
+  const result = updateMonitorSchema.safeParse({
+    name: "   ",
+  });
+
+  assert.equal(result.success, false);
+});
+
+test("rejects monitor update names longer than 100 characters", () => {
+  const result = updateMonitorSchema.safeParse({
+    name: "A".repeat(101),
+  });
+
+  assert.equal(result.success, false);
+});
+
+test("rejects unsupported methods during monitor updates", () => {
+  const result = updateMonitorSchema.safeParse({
+    method: "TRACE",
   });
 
   assert.equal(result.success, false);
