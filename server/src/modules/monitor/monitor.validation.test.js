@@ -215,3 +215,38 @@ test("rejects monitor update timeouts above 30000 milliseconds", () => {
 
   assert.equal(result.success, false);
 });
+
+// Contribution 3: Monitor update numeric boundary tests
+
+test("rejects monitor update intervals below 30 seconds", () => {
+  const result = updateMonitorSchema.safeParse({
+    intervalSeconds: 29,
+  });
+
+  assert.equal(result.success, false);
+});
+
+test("rejects monitor update intervals above 3600 seconds", () => {
+  const result = updateMonitorSchema.safeParse({
+    intervalSeconds: 3601,
+  });
+
+  assert.equal(result.success, false);
+});
+
+test("rejects monitor update timeouts below 1000 milliseconds", () => {
+  const result = updateMonitorSchema.safeParse({
+    timeoutMs: 999,
+  });
+
+  assert.equal(result.success, false);
+});
+
+test("accepts minimum and maximum numeric update boundaries", () => {
+  const result = updateMonitorSchema.safeParse({
+    intervalSeconds: 30,
+    timeoutMs: 1000,
+  });
+
+  assert.equal(result.success, true);
+});
