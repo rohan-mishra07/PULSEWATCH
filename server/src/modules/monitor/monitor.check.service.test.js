@@ -134,3 +134,64 @@ test("rejects a negative response time", async () => {
     { message: "Invalid response time" }
   );
 });
+
+
+
+test("rejects an empty monitor ID", async () => {
+  const { prismaClient } = createMockPrisma();
+
+  await assert.rejects(
+    persistMonitorCheck({
+      monitorId: "",
+      result: { status: "SUCCESS" },
+      prismaClient,
+    }),
+    { message: "A valid monitor ID is required" }
+  );
+});
+
+test("rejects an unsupported check status", async () => {
+  const { prismaClient } = createMockPrisma();
+
+  await assert.rejects(
+    persistMonitorCheck({
+      monitorId: "monitor-1",
+      result: { status: "PENDING" },
+      prismaClient,
+    }),
+    { message: "A valid check status is required" }
+  );
+});
+
+test("rejects a non-string error message", async () => {
+  const { prismaClient } = createMockPrisma();
+
+  await assert.rejects(
+    persistMonitorCheck({
+      monitorId: "monitor-1",
+      result: {
+        status: "FAILURE",
+        errorMessage: 123,
+      },
+      prismaClient,
+    }),
+    { message: "Invalid error message" }
+  );
+});
+
+test("updates monitor to DOWN after a timeout", async () => {
+  const { prismaClient, calls } = createMockPrisma();
+
+  const result = await persistMonitorCheck({
+    monitorId: "monitor-1",
+    result: {
+      status: "TIMEOUT",
+      responseTimeMs: 30000,
+    },
+    prismaClient,
+  });
+
+  assert.equal(result.check.status, "TIMEOUT");
+  assert.equal(result.monitor.status, "DOWN");
+  assert.equal(calls.update.length, 1);
+});
