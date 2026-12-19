@@ -1,17 +1,20 @@
-
 import { Worker } from "bullmq";
 import redisConnection from "../config/redis.js";
+import prisma from "../config/prisma.js";
+import { processMonitorJob } from "../modules/monitor/monitor.job.processor.js";
 
 const monitorWorker = new Worker(
   "monitor-checks",
   async (job) => {
-    console.log("Processing monitor job:", job.id);
-    console.log("Job data:", job.data);
+    console.log(`Processing monitor job: ${job.id}`);
 
-    return {
-      success: true,
-      processedAt: new Date().toISOString(),
-    };
+    const result = await processMonitorJob(job);
+
+    console.log(
+      `Monitor ${result.monitorId}: ${result.status}`
+    );
+
+    return result;
   },
   {
     connection: redisConnection,
@@ -29,13 +32,14 @@ monitorWorker.on("failed", (job, error) => {
 
 export default monitorWorker;
 
-
 const shutdown = async (signal) => {
   console.log(`\n${signal} received. Shutting down monitor worker...`);
 
   try {
     await monitorWorker.close();
+    await prisma.$disconnect();
     await redisConnection.quit();
+
     console.log("Monitor worker shut down successfully.");
     process.exit(0);
   } catch (error) {
