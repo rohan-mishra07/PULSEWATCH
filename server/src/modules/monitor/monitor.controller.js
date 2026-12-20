@@ -6,6 +6,11 @@ import {
   updateMonitorSchema,
 } from "./monitor.validation.js";
 
+import {
+  scheduleMonitor,
+  removeMonitorSchedule,
+} from "./monitor.scheduler.js";
+
 // Find the current user's workspace membership.
 const getMembership = (workspaceId, userId) =>
   prisma.workspaceMember.findUnique({
@@ -61,6 +66,9 @@ export const createMonitor = async (req, res) => {
         workspaceId,
       },
     });
+
+    // Register recurring monitor checks.
+    await scheduleMonitor(monitor);
 
     return res.status(201).json({
       success: true,
@@ -205,6 +213,9 @@ export const updateMonitor = async (req, res) => {
       data: validation.data,
     });
 
+    // Refresh the recurring schedule.
+    await scheduleMonitor(monitor);
+
     return res.status(200).json({
       success: true,
       message: "Monitor updated successfully",
@@ -254,6 +265,9 @@ export const deleteMonitor = async (req, res) => {
     await prisma.monitor.delete({
       where: { id: monitorId },
     });
+
+    // Remove the recurring schedule.
+    await removeMonitorSchedule(monitorId);
 
     return res.status(200).json({
       success: true,
