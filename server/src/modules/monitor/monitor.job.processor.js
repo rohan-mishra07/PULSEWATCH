@@ -36,6 +36,8 @@ export async function processMonitorJob(
     throw new Error("Monitor is inactive");
   }
 
+  const checkedAt = new Date();
+
   const result = await checker({
     url: monitor.url,
     method: monitor.method,
@@ -45,6 +47,7 @@ export async function processMonitorJob(
   await persistCheck({
     monitorId: monitor.id,
     result,
+    checkedAt,
     prismaClient,
   });
 

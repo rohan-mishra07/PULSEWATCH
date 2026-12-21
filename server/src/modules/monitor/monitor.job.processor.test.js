@@ -150,3 +150,33 @@ test("does not persist when the HTTP checker fails", async () => {
 
   assert.equal(deps.calls.persist.length, 0);
 });
+
+test("captures checkedAt before checking and passes it to persistCheck", async () => {
+  let timeDuringCheck = null;
+  const before = new Date();
+
+  const deps = createDependencies({
+    checker: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      timeDuringCheck = new Date();
+      return {
+        status: "SUCCESS",
+        statusCode: 200,
+        responseTimeMs: 10,
+        errorMessage: null,
+      };
+    },
+  });
+
+  await processMonitorJob(
+    { data: { monitorId: "monitor-123" } },
+    deps
+  );
+
+  assert.equal(deps.calls.persist.length, 1);
+  const { checkedAt } = deps.calls.persist[0];
+  assert.ok(checkedAt instanceof Date);
+  assert.ok(!Number.isNaN(checkedAt.getTime()));
+  assert.ok(checkedAt.getTime() >= before.getTime());
+  assert.ok(checkedAt.getTime() <= timeDuringCheck.getTime());
+});
