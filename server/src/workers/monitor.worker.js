@@ -2,7 +2,7 @@ import { Worker } from "bullmq";
 import redisConnection from "../config/redis.js";
 import prisma from "../config/prisma.js";
 import { processMonitorJob } from "../modules/monitor/monitor.job.processor.js";
-import { syncMonitorSchedules } from "../modules/monitor/monitor.scheduler.js";
+import { registerScheduleReconciliation } from "../modules/monitor/monitor.scheduler.js";
 
 const monitorWorker = new Worker(
   "monitor-checks",
@@ -31,25 +31,7 @@ monitorWorker.on("failed", (job, error) => {
   console.error(`Monitor job ${job?.id} failed:`, error.message);
 });
 
-const reconcileMonitorSchedules = async (trigger) => {
-  try {
-    const { scheduled, removed } = await syncMonitorSchedules();
-    console.log(
-      `Synced monitor schedules (${trigger}): ${scheduled} active, ${removed} removed`
-    );
-  } catch (error) {
-    console.error(
-      `Failed to sync monitor schedules (${trigger}):`,
-      error.message
-    );
-  }
-};
-
-reconcileMonitorSchedules("startup");
-
-redisConnection.on("ready", () => {
-  reconcileMonitorSchedules("redis ready");
-});
+registerScheduleReconciliation({ connection: redisConnection });
 
 export default monitorWorker;
 

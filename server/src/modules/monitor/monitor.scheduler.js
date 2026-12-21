@@ -93,3 +93,31 @@ export async function syncMonitorSchedules({ prisma, queue } = {}) {
     removed,
   };
 }
+
+export function registerScheduleReconciliation({
+  connection,
+  syncSchedules = syncMonitorSchedules,
+  logger = console,
+}) {
+  const reconcileMonitorSchedules = async (trigger) => {
+    try {
+      const { scheduled, removed } = await syncSchedules();
+      logger.log(
+        `Synced monitor schedules (${trigger}): ${scheduled} active, ${removed} removed`
+      );
+    } catch (error) {
+      logger.error(
+        `Failed to sync monitor schedules (${trigger}):`,
+        error.message
+      );
+    }
+  };
+
+  reconcileMonitorSchedules("startup");
+
+  connection.on("ready", () => {
+    reconcileMonitorSchedules("redis ready");
+  });
+
+  return reconcileMonitorSchedules;
+}

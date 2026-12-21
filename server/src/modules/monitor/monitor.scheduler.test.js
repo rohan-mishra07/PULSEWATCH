@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 
 import {
   scheduleMonitor,
   removeMonitorSchedule,
   syncMonitorSchedules,
+  registerScheduleReconciliation,
 } from "./monitor.scheduler.js";
 
 function createFakeQueue({
@@ -268,4 +270,134 @@ test("propagates queue errors when listing or removing schedulers", async () => 
     syncMonitorSchedules({ prisma, queue: failingRemoveQueue }),
     (error) => error === removeError
   );
+});
+
+function createFakeLogger() {
+  const logs = [];
+  const errors = [];
+
+  return {
+    logs,
+    errors,
+    log(...args) {
+      logs.push(args.join(" "));
+    },
+    error(...args) {
+      errors.push(args.join(" "));
+    },
+  };
+}
+
+const flushAsync = () => new Promise((resolve) => setImmediate(resolve));
+
+test("runs reconciliation once on startup", async () => {
+  const connection = new EventEmitter();
+  const logger = createFakeLogger();
+  let calls = 0;
+
+  registerScheduleReconciliation({
+    connection,
+    logger,
+    syncSchedules: async () => {
+      calls += 1;
+      return { scheduled: 2, removed: 1 };
+    },
+  });
+
+  await flushAsync();
+
+  assert.equal(calls, 1);
+  assert.deepEqual(logger.logs, [
+    "Synced monitor schedules (startup): 2 active, 1 removed",
+  ]);
+  assert.deepEqual(logger.errors, []);
+});
+
+test("runs reconciliation on Redis ready event", async () => {
+  const connection = new EventEmitter();
+  const logger = createFakeLogger();
+  let calls = 0;
+
+  registerScheduleReconciliation({
+    connection,
+    logger,
+    syncSchedules: async () => {
+      calls += 1;
+      return { scheduled: 1, removed: 0 };
+    },
+  });
+
+  await flushAsync();
+  connection.emit("ready");
+  await flushAsync();
+
+  assert.equal(calls, 2);
+  assert.deepEqual(logger.logs, [
+    "Synced monitor schedules (startup): 1 active, 0 removed",
+    "Synced monitor schedules (redis ready): 1 active, 0 removed",
+  ]);
+  assert.deepEqual(logger.errors, []);
+});
+
+test("triggers reconciliation on multiple Redis reconnect ready events", async () => {
+  const connection = new EventEmitter();
+  const logger = createFakeLogger();
+  let calls = 0;
+
+  registerScheduleReconciliation({
+    connection,
+    logger,
+    syncSchedules: async () => {
+      calls += 1;
+      return { scheduled: calls, removed: 0 };
+    },
+  });
+
+  await flushAsync();
+  connection.emit("ready");
+  await flushAsync();
+  connection.emit("ready");
+  await flushAsync();
+  connection.emit("ready");
+  await flushAsync();
+
+  assert.equal(calls, 4);
+  assert.equal(logger.logs.length, 4);
+  assert.deepEqual(logger.errors, []);
+});
+
+test("logs reconciliation errors without crashing and continues on future ready events", async () => {
+  const connection = new EventEmitter();
+  const logger = createFakeLogger();
+  let calls = 0;
+
+  registerScheduleReconciliation({
+    connection,
+    logger,
+    syncSchedules: async () => {
+      calls += 1;
+      if (calls === 1) {
+        throw new Error("Redis offline");
+      }
+      if (calls === 2) {
+        throw new Error("Database timeout");
+      }
+      return { scheduled: 3, removed: 1 };
+    },
+  });
+
+  await flushAsync();
+  connection.emit("ready");
+  await flushAsync();
+  connection.emit("ready");
+  await flushAsync();
+
+  assert.equal(calls, 3);
+  assert.deepEqual(logger.errors, [
+    "Failed to sync monitor schedules (startup): Redis offline",
+    "Failed to sync monitor schedules (redis ready): Database timeout",
+  ]);
+  assert.deepEqual(logger.logs, [
+    "Synced monitor schedules (redis ready): 3 active, 1 removed",
+  ]);
 });
