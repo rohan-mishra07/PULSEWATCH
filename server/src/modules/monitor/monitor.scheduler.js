@@ -42,6 +42,14 @@ export async function scheduleMonitor(monitor, { queue } = {}) {
   );
 }
 
+async function getPrismaClient(prisma) {
+  if (prisma) return prisma;
+
+  const { default: prismaClient } = await import("../../config/prisma.js");
+
+  return prismaClient;
+}
+
 export async function removeMonitorSchedule(monitorId, { queue } = {}) {
   if (!monitorId || typeof monitorId !== "string") {
     throw new Error("A valid monitor ID is required");
@@ -50,4 +58,38 @@ export async function removeMonitorSchedule(monitorId, { queue } = {}) {
   const activeQueue = await getQueue(queue);
 
   return activeQueue.removeJobScheduler(`monitor-${monitorId}`);
+}
+
+export async function syncMonitorSchedules({ prisma, queue } = {}) {
+  const activePrisma = await getPrismaClient(prisma);
+  const activeQueue = await getQueue(queue);
+
+  const activeMonitors = await activePrisma.monitor.findMany({
+    where: { isActive: true },
+  });
+
+  const activeSchedulerIds = new Set();
+
+  for (const monitor of activeMonitors) {
+    await scheduleMonitor(monitor, { queue: activeQueue });
+    activeSchedulerIds.add(`monitor-${monitor.id}`);
+  }
+
+  const existingSchedulers = await activeQueue.getJobSchedulers(0, -1);
+  let removed = 0;
+
+  for (const scheduler of existingSchedulers) {
+    if (
+      scheduler?.key?.startsWith("monitor-") &&
+      !activeSchedulerIds.has(scheduler.key)
+    ) {
+      await activeQueue.removeJobScheduler(scheduler.key);
+      removed += 1;
+    }
+  }
+
+  return {
+    scheduled: activeMonitors.length,
+    removed,
+  };
 }
