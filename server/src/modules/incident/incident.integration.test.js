@@ -639,3 +639,157 @@ test("does not expose internal database errors in HTTP responses", async () => {
     assert.equal(JSON.stringify(detailRes.body).includes("SELECT"), false);
   });
 });
+
+// --- Day 6 edge-case & security tests ---
+
+test("handles maximum allowed page=10000 and limit=100 boundary over HTTP and rejects overflow", async () => {
+  const { app: testApp, calls } = createIntegrationApp({
+    memberships: DEFAULT_MEMBERSHIPS,
+    incidents: DEFAULT_INCIDENTS,
+  });
+  const token = generateAccessToken("user-member");
+
+  const maxRes = await request(testApp)
+    .get("/api/v1/incidents/ws-1?page=10000&limit=100")
+    .set("Authorization", `Bearer ${token}`);
+  assert.equal(maxRes.status, 200);
+  assert.deepEqual(maxRes.body.incidents, []);
+  assert.deepEqual(maxRes.body.pagination, {
+    page: 10000,
+    limit: 100,
+    total: 3,
+    totalPages: 1,
+    hasNextPage: false,
+    hasPreviousPage: true,
+  });
+  assert.equal(calls.incidentFindMany[0].skip, 999900);
+  assert.equal(calls.incidentFindMany[0].take, 100);
+
+  const overflowPageRes = await request(testApp)
+    .get("/api/v1/incidents/ws-1?page=10001")
+    .set("Authorization", `Bearer ${token}`);
+  assert.equal(overflowPageRes.status, 400);
+  assert.equal(overflowPageRes.body.success, false);
+});
+
+test("rejects duplicate query parameters (HPP) with 400", async () => {
+  const { app: testApp, calls } = createIntegrationApp({
+    memberships: DEFAULT_MEMBERSHIPS,
+    incidents: DEFAULT_INCIDENTS,
+  });
+  const token = generateAccessToken("user-member");
+
+  const urls = [
+    "/api/v1/incidents/ws-1?status=OPEN&status=RESOLVED",
+    "/api/v1/incidents/ws-1?page=1&page=2",
+    "/api/v1/incidents/ws-1?limit=10&limit=20",
+    "/api/v1/incidents/ws-1?monitorId=mon-1&monitorId=mon-2",
+  ];
+
+  for (const url of urls) {
+    const res = await request(testApp)
+      .get(url)
+      .set("Authorization", `Bearer ${token}`);
+    assert.equal(res.status, 400, `expected 400 for ${url}`);
+    assert.equal(res.body.success, false);
+  }
+
+  assert.equal(calls.membershipFindUnique.length, 0);
+  assert.equal(calls.transactions.length, 0);
+});
+
+test("allows OWNER, ADMIN, and MEMBER detail access and breaks startedAt ties deterministically", async () => {
+  const sameTime = new Date("2026-12-21T14:00:00.000Z");
+  const { app: testApp, calls } = createIntegrationApp({
+    memberships: DEFAULT_MEMBERSHIPS,
+    incidents: [
+      makeIncident({ id: "inc-a", workspaceId: "ws-1", startedAt: sameTime }),
+      makeIncident({ id: "inc-b", workspaceId: "ws-1", startedAt: sameTime }),
+    ],
+  });
+
+  for (const userId of ["user-owner", "user-admin", "user-member"]) {
+    const token = generateAccessToken(userId);
+    const detailRes = await request(testApp)
+      .get("/api/v1/incidents/ws-1/inc-a")
+      .set("Authorization", `Bearer ${token}`);
+    assert.equal(detailRes.status, 200);
+    assert.equal(detailRes.body.incident.id, "inc-a");
+  }
+
+  const listRes = await request(testApp)
+    .get("/api/v1/incidents/ws-1")
+    .set("Authorization", `Bearer ${generateAccessToken("user-member")}`);
+  assert.equal(listRes.status, 200);
+  assert.deepEqual(
+    listRes.body.incidents.map((i) => i.id),
+    ["inc-b", "inc-a"]
+  );
+  assert.deepEqual(calls.incidentFindMany[0].orderBy, [
+    { startedAt: "desc" },
+    { id: "desc" },
+  ]);
+});
+
+test("accepts 128-character IDs and rejects 129-character IDs on detail endpoint", async () => {
+  const longWsId = "w".repeat(128);
+  const longIncId = "i".repeat(128);
+  const { app: testApp, calls } = createIntegrationApp({
+    memberships: [
+      { id: "m-long", userId: "user-member", workspaceId: longWsId, role: "MEMBER" },
+    ],
+    incidents: [
+      makeIncident({ id: longIncId, workspaceId: longWsId, monitorId: "mon-long" }),
+    ],
+  });
+  const token = generateAccessToken("user-member");
+
+  const validRes = await request(testApp)
+    .get(`/api/v1/incidents/${longWsId}/${longIncId}`)
+    .set("Authorization", `Bearer ${token}`);
+  assert.equal(validRes.status, 200);
+  assert.equal(validRes.body.incident.id, longIncId);
+
+  const tooLongWsRes = await request(testApp)
+    .get(`/api/v1/incidents/${"w".repeat(129)}/${longIncId}`)
+    .set("Authorization", `Bearer ${token}`);
+  assert.equal(tooLongWsRes.status, 400);
+
+  const tooLongIncRes = await request(testApp)
+    .get(`/api/v1/incidents/${longWsId}/${"i".repeat(129)}`)
+    .set("Authorization", `Bearer ${token}`);
+  assert.equal(tooLongIncRes.status, 400);
+
+  assert.equal(calls.incidentFindFirst.length, 1);
+});
+
+test("rejects malformed bearer token on detail endpoint and sanitizes membership DB errors", async () => {
+  const { app: testApp, calls } = createIntegrationApp({
+    memberships: DEFAULT_MEMBERSHIPS,
+    incidents: DEFAULT_INCIDENTS,
+    errors: {
+      membershipFindUnique: new Error("prisma connection failed: password=leak"),
+    },
+  });
+
+  const badTokenRes = await request(testApp)
+    .get("/api/v1/incidents/ws-1/inc-1")
+    .set("Authorization", "Bearer bad-token");
+  assert.equal(badTokenRes.status, 401);
+  assert.equal(calls.membershipFindUnique.length, 0);
+
+  const validToken = generateAccessToken("user-member");
+  await withSilencedConsoleError(async () => {
+    const res = await request(testApp)
+      .get("/api/v1/incidents/ws-1/inc-1")
+      .set("Authorization", `Bearer ${validToken}`);
+    assert.equal(res.status, 500);
+    assert.deepEqual(res.body, {
+      success: false,
+      message: "Failed to fetch incident",
+    });
+    assert.equal(JSON.stringify(res.body).includes("password"), false);
+    assert.equal(JSON.stringify(res.body).includes("prisma"), false);
+    assert.equal(calls.incidentFindFirst.length, 0);
+  });
+});

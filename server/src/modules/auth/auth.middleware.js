@@ -15,6 +15,13 @@ export const authenticate = (req, res, next) => {
     const token = authHeader.split(" ")[1];
     const payload = verifyAccessToken(token);
 
+    if (typeof payload?.sub !== "string" || payload.sub.trim().length === 0) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid or expired access token",
+      });
+    }
+
     req.user = { id: payload.sub };
 
     next();
