@@ -37,3 +37,28 @@ export const updateMonitorSchema = z.object({
 }).strict().refine((data) => Object.keys(data).length > 0, {
   message: "At least one field is required",
 });
+
+const RESOURCE_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
+
+const resourceIdSchema = z
+  .string()
+  .trim()
+  .min(1, "ID is required")
+  .max(128, "ID must be at most 128 characters")
+  .regex(
+    RESOURCE_ID_PATTERN,
+    "ID may only contain letters, numbers, underscores, and hyphens"
+  );
+
+export const monitorWorkspaceParamsSchema = z
+  .object({
+    workspaceId: resourceIdSchema,
+  })
+  .strict();
+
+export const monitorParamsSchema = z
+  .object({
+    workspaceId: resourceIdSchema,
+    monitorId: resourceIdSchema,
+  })
+  .strict();

@@ -371,3 +371,108 @@ test("cross-workspace monitor read, update, and delete return 404 without mutati
   assert.equal(calls.schedule.length, 0);
   assert.equal(calls.removeSchedule.length, 0);
 });
+
+const INVALID_RESOURCE_IDS = [
+  "",
+  "   ",
+  "monitor/123",
+  "monitor@123",
+  "a".repeat(129),
+];
+
+function assertNoMonitorSideEffects(calls) {
+  assert.equal(calls.memberFindUnique.length, 0);
+  assert.equal(calls.monitorFindMany.length, 0);
+  assert.equal(calls.monitorFindFirst.length, 0);
+  assert.equal(calls.monitorCreate.length, 0);
+  assert.equal(calls.monitorUpdate.length, 0);
+  assert.equal(calls.monitorDelete.length, 0);
+  assert.equal(calls.schedule.length, 0);
+  assert.equal(calls.removeSchedule.length, 0);
+}
+
+test("rejects invalid workspace parameters before Prisma or scheduling", async () => {
+  for (const workspaceId of INVALID_RESOURCE_IDS) {
+    const { controller, calls } = createDeps();
+
+    const createRes = createMockRes();
+
+    await controller.createMonitor(
+      {
+        user: { id: "u-owner" },
+        params: { workspaceId },
+        body: VALID_CREATE_BODY,
+      },
+      createRes
+    );
+
+    assert.equal(createRes.statusCode, 400);
+    assert.equal(createRes.body.message, "Invalid monitor parameters");
+    assertNoMonitorSideEffects(calls);
+
+    const listRes = createMockRes();
+
+    await controller.getWorkspaceMonitors(
+      {
+        user: { id: "u-owner" },
+        params: { workspaceId },
+      },
+      listRes
+    );
+
+    assert.equal(listRes.statusCode, 400);
+    assert.equal(listRes.body.message, "Invalid monitor parameters");
+    assertNoMonitorSideEffects(calls);
+  }
+});
+
+test("rejects invalid monitor parameters before Prisma or scheduling", async () => {
+  for (const invalidId of INVALID_RESOURCE_IDS) {
+    for (const invalidField of ["workspaceId", "monitorId"]) {
+      const { controller, calls } = createDeps();
+
+      const params = {
+        workspaceId: "ws-1",
+        monitorId: "mon-1",
+        [invalidField]: invalidId,
+      };
+
+      const getRes = createMockRes();
+
+      await controller.getMonitorById(
+        { user: { id: "u-owner" }, params },
+        getRes
+      );
+
+      assert.equal(getRes.statusCode, 400);
+      assert.equal(getRes.body.message, "Invalid monitor parameters");
+      assertNoMonitorSideEffects(calls);
+
+      const updateRes = createMockRes();
+
+      await controller.updateMonitor(
+        {
+          user: { id: "u-owner" },
+          params,
+          body: { intervalSeconds: 120 },
+        },
+        updateRes
+      );
+
+      assert.equal(updateRes.statusCode, 400);
+      assert.equal(updateRes.body.message, "Invalid monitor parameters");
+      assertNoMonitorSideEffects(calls);
+
+      const deleteRes = createMockRes();
+
+      await controller.deleteMonitor(
+        { user: { id: "u-owner" }, params },
+        deleteRes
+      );
+
+      assert.equal(deleteRes.statusCode, 400);
+      assert.equal(deleteRes.body.message, "Invalid monitor parameters");
+      assertNoMonitorSideEffects(calls);
+    }
+  }
+});

@@ -7,6 +7,8 @@ import {
   updateWorkspaceSchema,
   addMemberSchema,
   updateMemberRoleSchema,
+  workspaceParamsSchema,
+  workspaceMemberParamsSchema,
 } from "./workspace.validation.js";
 
 // Generate a URL-friendly unique slug.
@@ -132,9 +134,19 @@ export function createWorkspaceController({
   // 3. GET WORKSPACE DETAILS
   const getWorkspaceById = async (req, res) => {
     try {
-      const { workspaceId } = req.params;
+     const paramsValidation = workspaceParamsSchema.safeParse(req.params);
 
-      const membership = await getMembership(workspaceId, req.user.id);
+if (!paramsValidation.success) {
+  return res.status(400).json({
+    success: false,
+    message: "Invalid workspace parameters",
+    errors: paramsValidation.error.flatten(),
+  });
+}
+
+const { workspaceId } = paramsValidation.data;
+
+const membership = await getMembership(workspaceId, req.user.id);
 
       if (!membership) {
         return res.status(403).json({
@@ -205,8 +217,18 @@ export function createWorkspaceController({
         });
       }
 
-      const { workspaceId } = req.params;
-      const membership = await getMembership(workspaceId, req.user.id);
+     const paramsValidation = workspaceParamsSchema.safeParse(req.params);
+
+if (!paramsValidation.success) {
+  return res.status(400).json({
+    success: false,
+    message: "Invalid workspace parameters",
+    errors: paramsValidation.error.flatten(),
+  });
+}
+
+const { workspaceId } = paramsValidation.data;
+const membership = await getMembership(workspaceId, req.user.id);
 
       if (!membership) {
         return res.status(403).json({
@@ -247,8 +269,18 @@ export function createWorkspaceController({
   // 5. DELETE WORKSPACE
   const deleteWorkspace = async (req, res) => {
     try {
-      const { workspaceId } = req.params;
-      const membership = await getMembership(workspaceId, req.user.id);
+      const paramsValidation = workspaceParamsSchema.safeParse(req.params);
+
+if (!paramsValidation.success) {
+  return res.status(400).json({
+    success: false,
+    message: "Invalid workspace parameters",
+    errors: paramsValidation.error.flatten(),
+  });
+}
+
+const { workspaceId } = paramsValidation.data;
+const membership = await getMembership(workspaceId, req.user.id);
 
       if (!membership) {
         return res.status(403).json({
@@ -295,10 +327,20 @@ export function createWorkspaceController({
         });
       }
 
-      const { workspaceId } = req.params;
-      const { email, role } = validation.data;
+      const paramsValidation = workspaceParamsSchema.safeParse(req.params);
 
-      const membership = await getMembership(workspaceId, req.user.id);
+if (!paramsValidation.success) {
+  return res.status(400).json({
+    success: false,
+    message: "Invalid workspace parameters",
+    errors: paramsValidation.error.flatten(),
+  });
+}
+
+const { workspaceId } = paramsValidation.data;
+const { email, role } = validation.data;
+
+const membership = await getMembership(workspaceId, req.user.id);
 
       if (!membership || !canManageWorkspace(membership.role)) {
         return res.status(403).json({
@@ -377,8 +419,20 @@ export function createWorkspaceController({
         });
       }
 
-      const { workspaceId, memberId } = req.params;
-      const membership = await getMembership(workspaceId, req.user.id);
+      const paramsValidation = workspaceMemberParamsSchema.safeParse(
+  req.params
+);
+
+if (!paramsValidation.success) {
+  return res.status(400).json({
+    success: false,
+    message: "Invalid workspace member parameters",
+    errors: paramsValidation.error.flatten(),
+  });
+}
+
+const { workspaceId, memberId } = paramsValidation.data;
+const membership = await getMembership(workspaceId, req.user.id);
 
       if (!membership || membership.role !== "OWNER") {
         return res.status(403).json({
@@ -442,8 +496,20 @@ export function createWorkspaceController({
   // 8. REMOVE MEMBER
   const removeWorkspaceMember = async (req, res) => {
     try {
-      const { workspaceId, memberId } = req.params;
-      const membership = await getMembership(workspaceId, req.user.id);
+      const paramsValidation = workspaceMemberParamsSchema.safeParse(
+  req.params
+);
+
+if (!paramsValidation.success) {
+  return res.status(400).json({
+    success: false,
+    message: "Invalid workspace member parameters",
+    errors: paramsValidation.error.flatten(),
+  });
+}
+
+const { workspaceId, memberId } = paramsValidation.data;
+const membership = await getMembership(workspaceId, req.user.id);
 
       if (!membership || !canManageWorkspace(membership.role)) {
         return res.status(403).json({

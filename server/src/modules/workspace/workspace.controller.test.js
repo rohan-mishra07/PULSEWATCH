@@ -488,3 +488,77 @@ test("rejects cross-workspace member role update and removal with 404", async ()
   });
   assert.equal(calls.memberDelete.length, 0);
 });
+
+
+test("rejects invalid workspace parameters before Prisma operations", async () => {
+  const invalidWorkspaceIds = [
+    "",
+    "   ",
+    "workspace/123",
+    "workspace@123",
+    "a".repeat(129),
+  ];
+
+  for (const workspaceId of invalidWorkspaceIds) {
+    const { controller, calls } = createDeps();
+
+    const res = createMockRes();
+
+    await controller.getWorkspaceById(
+      {
+        user: { id: "u-owner" },
+        params: { workspaceId },
+      },
+      res
+    );
+
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.body.success, false);
+    assert.equal(
+      res.body.message,
+      "Invalid workspace parameters"
+    );
+
+    assert.equal(calls.workspaceFindUnique.length, 0);
+    assert.equal(calls.memberFindUnique.length, 0);
+  }
+});
+
+test("rejects invalid member parameters before Prisma operations", async () => {
+  const invalidMemberIds = [
+    "",
+    "   ",
+    "member/123",
+    "member@123",
+    "a".repeat(129),
+  ];
+
+  for (const memberId of invalidMemberIds) {
+    const { controller, calls } = createDeps();
+
+    const res = createMockRes();
+
+    await controller.updateWorkspaceMemberRole(
+      {
+        user: { id: "u-owner" },
+        params: {
+          workspaceId: "ws-1",
+          memberId,
+        },
+        body: { role: "ADMIN" },
+      },
+      res
+    );
+
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.body.success, false);
+    assert.equal(
+      res.body.message,
+      "Invalid workspace member parameters"
+    );
+
+    assert.equal(calls.memberFindUnique.length, 0);
+    assert.equal(calls.memberFindFirst.length, 0);
+    assert.equal(calls.memberUpdate.length, 0);
+  }
+});

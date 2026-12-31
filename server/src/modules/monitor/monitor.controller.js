@@ -4,6 +4,8 @@ import prisma from "../../config/prisma.js";
 import {
   createMonitorSchema,
   updateMonitorSchema,
+  monitorWorkspaceParamsSchema,
+  monitorParamsSchema,
 } from "./monitor.validation.js";
 
 import {
@@ -44,7 +46,19 @@ export function createMonitorController({
         });
       }
 
-      const { workspaceId } = req.params;
+      // Validate workspace parameters before database operations.
+      const paramsValidation =
+        monitorWorkspaceParamsSchema.safeParse(req.params);
+
+      if (!paramsValidation.success) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid monitor parameters",
+          errors: paramsValidation.error.flatten(),
+        });
+      }
+
+      const { workspaceId } = paramsValidation.data;
 
       const membership = await getMembership(
         workspaceId,
@@ -93,7 +107,19 @@ export function createMonitorController({
   // 2. GET ALL WORKSPACE MONITORS
   const getWorkspaceMonitors = async (req, res) => {
     try {
-      const { workspaceId } = req.params;
+      // Validate workspace parameters before database operations.
+      const paramsValidation =
+        monitorWorkspaceParamsSchema.safeParse(req.params);
+
+      if (!paramsValidation.success) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid monitor parameters",
+          errors: paramsValidation.error.flatten(),
+        });
+      }
+
+      const { workspaceId } = paramsValidation.data;
 
       const membership = await getMembership(
         workspaceId,
@@ -130,7 +156,19 @@ export function createMonitorController({
   // 3. GET SINGLE MONITOR
   const getMonitorById = async (req, res) => {
     try {
-      const { workspaceId, monitorId } = req.params;
+      // Validate workspace and monitor parameters.
+      const paramsValidation =
+        monitorParamsSchema.safeParse(req.params);
+
+      if (!paramsValidation.success) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid monitor parameters",
+          errors: paramsValidation.error.flatten(),
+        });
+      }
+
+      const { workspaceId, monitorId } = paramsValidation.data;
 
       const membership = await getMembership(
         workspaceId,
@@ -185,7 +223,19 @@ export function createMonitorController({
         });
       }
 
-      const { workspaceId, monitorId } = req.params;
+      // Validate parameters before database or scheduler operations.
+      const paramsValidation =
+        monitorParamsSchema.safeParse(req.params);
+
+      if (!paramsValidation.success) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid monitor parameters",
+          errors: paramsValidation.error.flatten(),
+        });
+      }
+
+      const { workspaceId, monitorId } = paramsValidation.data;
 
       const membership = await getMembership(
         workspaceId,
@@ -239,7 +289,19 @@ export function createMonitorController({
   // 5. DELETE MONITOR
   const deleteMonitor = async (req, res) => {
     try {
-      const { workspaceId, monitorId } = req.params;
+      // Validate parameters before database or scheduler operations.
+      const paramsValidation =
+        monitorParamsSchema.safeParse(req.params);
+
+      if (!paramsValidation.success) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid monitor parameters",
+          errors: paramsValidation.error.flatten(),
+        });
+      }
+
+      const { workspaceId, monitorId } = paramsValidation.data;
 
       const membership = await getMembership(
         workspaceId,
