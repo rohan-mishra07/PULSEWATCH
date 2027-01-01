@@ -22,6 +22,7 @@ function createDeps({
   memberships = [],
   workspaces = [],
   users = [],
+  errors = {},
 } = {}) {
   const calls = {
     workspaceCreate: [],
@@ -40,6 +41,7 @@ function createDeps({
     workspace: {
       create: async (args) => {
         calls.workspaceCreate.push(args);
+        if (errors.workspaceCreate) throw errors.workspaceCreate;
         return {
           id: "ws-new",
           name: args.data.name,
@@ -49,20 +51,24 @@ function createDeps({
       },
       findUnique: async (args) => {
         calls.workspaceFindUnique.push(args);
+        if (errors.workspaceFindUnique) throw errors.workspaceFindUnique;
         return workspaces.find((w) => w.id === args.where.id) ?? null;
       },
       update: async (args) => {
         calls.workspaceUpdate.push(args);
+        if (errors.workspaceUpdate) throw errors.workspaceUpdate;
         return { id: args.where.id, ...args.data };
       },
       delete: async (args) => {
         calls.workspaceDelete.push(args);
+        if (errors.workspaceDelete) throw errors.workspaceDelete;
         return { id: args.where.id };
       },
     },
     workspaceMember: {
       findUnique: async (args) => {
         calls.memberFindUnique.push(args);
+        if (errors.memberFindUnique) throw errors.memberFindUnique;
         const { userId, workspaceId } = args.where.userId_workspaceId;
         return (
           memberships.find(
@@ -72,6 +78,7 @@ function createDeps({
       },
       findFirst: async (args) => {
         calls.memberFindFirst.push(args);
+        if (errors.memberFindFirst) throw errors.memberFindFirst;
         return (
           memberships.find(
             (m) =>
@@ -80,23 +87,30 @@ function createDeps({
           ) ?? null
         );
       },
-      findMany: async () => [],
+      findMany: async () => {
+        if (errors.memberFindMany) throw errors.memberFindMany;
+        return [];
+      },
       create: async (args) => {
         calls.memberCreate.push(args);
+        if (errors.memberCreate) throw errors.memberCreate;
         return { id: "mem-new", ...args.data };
       },
       update: async (args) => {
         calls.memberUpdate.push(args);
+        if (errors.memberUpdate) throw errors.memberUpdate;
         return { id: args.where.id, ...args.data };
       },
       delete: async (args) => {
         calls.memberDelete.push(args);
+        if (errors.memberDelete) throw errors.memberDelete;
         return { id: args.where.id };
       },
     },
     user: {
       findUnique: async (args) => {
         calls.userFindUnique.push(args);
+        if (errors.userFindUnique) throw errors.userFindUnique;
         return users.find((u) => u.email === args.where.email) ?? null;
       },
     },
@@ -561,4 +575,224 @@ test("rejects invalid member parameters before Prisma operations", async () => {
     assert.equal(calls.memberFindFirst.length, 0);
     assert.equal(calls.memberUpdate.length, 0);
   }
+});
+
+async function withSilencedConsoleError(fn) {
+  const original = console.error;
+  console.error = () => {};
+  try {
+    return await fn();
+  } finally {
+    console.error = original;
+  }
+}
+
+function assertNoSensitiveLeak(body) {
+  const serialized = JSON.stringify(body);
+  assert.equal(serialized.includes("SELECT"), false);
+  assert.equal(serialized.includes("prisma"), false);
+  assert.equal(serialized.includes("secret-password"), false);
+  assert.equal(serialized.includes("stack"), false);
+  assert.equal("error" in body, false);
+}
+
+test("returns sanitized 500 responses for unexpected Prisma errors in all workspace handlers", async () => {
+  const sensitiveError = new Error(
+    "SELECT * FROM prisma Workspace failed: secret-password"
+  );
+
+  const cases = [
+    {
+      name: "createWorkspace",
+      errorKey: "workspaceCreate",
+      message: "Failed to create workspace",
+      req: { user: { id: "u-owner" }, body: { name: "Acme" } },
+    },
+    {
+      name: "getMyWorkspaces",
+      errorKey: "memberFindMany",
+      message: "Failed to fetch workspaces",
+      req: { user: { id: "u-owner" } },
+    },
+    {
+      name: "getWorkspaceById",
+      errorKey: "workspaceFindUnique",
+      message: "Failed to fetch workspace",
+      req: { user: { id: "u-owner" }, params: { workspaceId: "ws-1" } },
+    },
+    {
+      name: "updateWorkspace",
+      errorKey: "workspaceUpdate",
+      message: "Failed to update workspace",
+      req: {
+        user: { id: "u-owner" },
+        params: { workspaceId: "ws-1" },
+        body: { name: "Updated" },
+      },
+    },
+    {
+      name: "deleteWorkspace",
+      errorKey: "workspaceDelete",
+      message: "Failed to delete workspace",
+      req: { user: { id: "u-owner" }, params: { workspaceId: "ws-1" } },
+    },
+    {
+      name: "addWorkspaceMember",
+      errorKey: "memberCreate",
+      message: "Failed to add member",
+      req: {
+        user: { id: "u-owner" },
+        params: { workspaceId: "ws-1" },
+        body: { email: "invitee@example.com", role: "MEMBER" },
+      },
+    },
+    {
+      name: "updateWorkspaceMemberRole",
+      errorKey: "memberUpdate",
+      message: "Failed to update member role",
+      req: {
+        user: { id: "u-owner" },
+        params: { workspaceId: "ws-1", memberId: "mem-member" },
+        body: { role: "ADMIN" },
+      },
+    },
+    {
+      name: "removeWorkspaceMember",
+      errorKey: "memberDelete",
+      message: "Failed to remove member",
+      req: {
+        user: { id: "u-owner" },
+        params: { workspaceId: "ws-1", memberId: "mem-member" },
+      },
+    },
+  ];
+
+  await withSilencedConsoleError(async () => {
+    for (const testCase of cases) {
+      const { controller } = createDeps({
+        memberships: DEFAULT_MEMBERSHIPS,
+        workspaces: DEFAULT_WORKSPACES,
+        users: DEFAULT_USERS,
+        errors: { [testCase.errorKey]: sensitiveError },
+      });
+      const res = createMockRes();
+
+      await controller[testCase.name](testCase.req, res);
+
+      assert.equal(
+        res.statusCode,
+        500,
+        `expected 500 for ${testCase.name}`
+      );
+      assert.deepEqual(res.body, {
+        success: false,
+        message: testCase.message,
+      });
+      assertNoSensitiveLeak(res.body);
+    }
+  });
+});
+
+test("returns 409 when addWorkspaceMember hits a unique constraint conflict (P2002)", async () => {
+  const conflictError = Object.assign(new Error("Unique constraint failed"), {
+    code: "P2002",
+  });
+  const { controller } = createDeps({
+    memberships: DEFAULT_MEMBERSHIPS,
+    users: DEFAULT_USERS,
+    errors: { memberCreate: conflictError },
+  });
+  const res = createMockRes();
+
+  await controller.addWorkspaceMember(
+    {
+      user: { id: "u-owner" },
+      params: { workspaceId: "ws-1" },
+      body: { email: "invitee@example.com", role: "MEMBER" },
+    },
+    res
+  );
+
+  assert.equal(res.statusCode, 409);
+  assert.deepEqual(res.body, {
+    success: false,
+    message: "User is already a workspace member",
+  });
+});
+
+test("returns 404 when update or delete hits a missing record (P2025)", async () => {
+  const notFoundError = Object.assign(new Error("Record to delete not found"), {
+    code: "P2025",
+  });
+
+  const updateWs = createDeps({
+    memberships: DEFAULT_MEMBERSHIPS,
+    errors: { workspaceUpdate: notFoundError },
+  });
+  const updateWsRes = createMockRes();
+  await updateWs.controller.updateWorkspace(
+    {
+      user: { id: "u-owner" },
+      params: { workspaceId: "ws-1" },
+      body: { name: "Updated" },
+    },
+    updateWsRes
+  );
+  assert.equal(updateWsRes.statusCode, 404);
+  assert.deepEqual(updateWsRes.body, {
+    success: false,
+    message: "Workspace not found",
+  });
+
+  const deleteWs = createDeps({
+    memberships: DEFAULT_MEMBERSHIPS,
+    errors: { workspaceDelete: notFoundError },
+  });
+  const deleteWsRes = createMockRes();
+  await deleteWs.controller.deleteWorkspace(
+    { user: { id: "u-owner" }, params: { workspaceId: "ws-1" } },
+    deleteWsRes
+  );
+  assert.equal(deleteWsRes.statusCode, 404);
+  assert.deepEqual(deleteWsRes.body, {
+    success: false,
+    message: "Workspace not found",
+  });
+
+  const updateRole = createDeps({
+    memberships: DEFAULT_MEMBERSHIPS,
+    errors: { memberUpdate: notFoundError },
+  });
+  const updateRoleRes = createMockRes();
+  await updateRole.controller.updateWorkspaceMemberRole(
+    {
+      user: { id: "u-owner" },
+      params: { workspaceId: "ws-1", memberId: "mem-member" },
+      body: { role: "ADMIN" },
+    },
+    updateRoleRes
+  );
+  assert.equal(updateRoleRes.statusCode, 404);
+  assert.deepEqual(updateRoleRes.body, {
+    success: false,
+    message: "Workspace member not found",
+  });
+
+  const removeMember = createDeps({
+    memberships: DEFAULT_MEMBERSHIPS,
+    errors: { memberDelete: notFoundError },
+  });
+  const removeMemberRes = createMockRes();
+  await removeMember.controller.removeWorkspaceMember(
+    {
+      user: { id: "u-owner" },
+      params: { workspaceId: "ws-1", memberId: "mem-member" },
+    },
+    removeMemberRes
+  );
+  assert.equal(removeMemberRes.statusCode, 404);
+  assert.deepEqual(removeMemberRes.body, {
+    success: false,
+    message: "Workspace member not found",
+  });
 });

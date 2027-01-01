@@ -257,6 +257,13 @@ const membership = await getMembership(workspaceId, req.user.id);
         workspace,
       });
     } catch (error) {
+      if (error?.code === "P2025") {
+        return res.status(404).json({
+          success: false,
+          message: "Workspace not found",
+        });
+      }
+
       console.error("Update workspace error:", error);
 
       return res.status(500).json({
@@ -305,6 +312,13 @@ const membership = await getMembership(workspaceId, req.user.id);
         message: "Workspace deleted successfully",
       });
     } catch (error) {
+      if (error?.code === "P2025") {
+        return res.status(404).json({
+          success: false,
+          message: "Workspace not found",
+        });
+      }
+
       console.error("Delete workspace error:", error);
 
       return res.status(500).json({
@@ -397,6 +411,13 @@ const membership = await getMembership(workspaceId, req.user.id);
         member: newMember,
       });
     } catch (error) {
+      if (error?.code === "P2002") {
+        return res.status(409).json({
+          success: false,
+          message: "User is already a workspace member",
+        });
+      }
+
       console.error("Add member error:", error);
 
       return res.status(500).json({
@@ -484,6 +505,13 @@ const membership = await getMembership(workspaceId, req.user.id);
         member: updatedMember,
       });
     } catch (error) {
+      if (error?.code === "P2025") {
+        return res.status(404).json({
+          success: false,
+          message: "Workspace member not found",
+        });
+      }
+
       console.error("Update member role error:", error);
 
       return res.status(500).json({
@@ -558,6 +586,13 @@ const membership = await getMembership(workspaceId, req.user.id);
         message: "Member removed successfully",
       });
     } catch (error) {
+      if (error?.code === "P2025") {
+        return res.status(404).json({
+          success: false,
+          message: "Workspace member not found",
+        });
+      }
+
       console.error("Remove member error:", error);
 
       return res.status(500).json({
