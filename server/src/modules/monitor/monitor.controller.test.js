@@ -18,7 +18,7 @@ function createMockRes() {
   };
 }
 
-function createDeps({ memberships = [], monitors = [] } = {}) {
+function createDeps({ memberships = [], monitors = [], errors = {} } = {}) {
   const calls = {
     memberFindUnique: [],
     monitorFindMany: [],
@@ -34,6 +34,9 @@ function createDeps({ memberships = [], monitors = [] } = {}) {
     workspaceMember: {
       findUnique: async (args) => {
         calls.memberFindUnique.push(args);
+        if (errors.memberFindUnique) {
+          throw errors.memberFindUnique;
+        }
         const { userId, workspaceId } = args.where.userId_workspaceId;
         return (
           memberships.find(
@@ -45,10 +48,16 @@ function createDeps({ memberships = [], monitors = [] } = {}) {
     monitor: {
       findMany: async (args) => {
         calls.monitorFindMany.push(args);
+        if (errors.monitorFindMany) {
+          throw errors.monitorFindMany;
+        }
         return monitors.filter((m) => m.workspaceId === args.where.workspaceId);
       },
       findFirst: async (args) => {
         calls.monitorFindFirst.push(args);
+        if (errors.monitorFindFirst) {
+          throw errors.monitorFindFirst;
+        }
         return (
           monitors.find(
             (m) =>
@@ -59,15 +68,24 @@ function createDeps({ memberships = [], monitors = [] } = {}) {
       },
       create: async (args) => {
         calls.monitorCreate.push(args);
+        if (errors.monitorCreate) {
+          throw errors.monitorCreate;
+        }
         return { id: "mon-new", ...args.data };
       },
       update: async (args) => {
         calls.monitorUpdate.push(args);
+        if (errors.monitorUpdate) {
+          throw errors.monitorUpdate;
+        }
         const existing = monitors.find((m) => m.id === args.where.id);
         return { ...existing, ...args.data };
       },
       delete: async (args) => {
         calls.monitorDelete.push(args);
+        if (errors.monitorDelete) {
+          throw errors.monitorDelete;
+        }
         return { id: args.where.id };
       },
     },
@@ -475,4 +493,139 @@ test("rejects invalid monitor parameters before Prisma or scheduling", async () 
       assertNoMonitorSideEffects(calls);
     }
   }
+});
+
+async function withSilencedConsoleError(fn) {
+  const originalConsoleError = console.error;
+  console.error = () => {};
+  try {
+    return await fn();
+  } finally {
+    console.error = originalConsoleError;
+  }
+}
+
+test("returns sanitized 500 responses when Prisma fails unexpectedly", async () => {
+  const sensitiveError = new Error(
+    "Prisma query failed on postgres://db.internal:5432/pulsewatch"
+  );
+
+  const cases = [
+    {
+      name: "createMonitor",
+      errorKey: "monitorCreate",
+      message: "Failed to create monitor",
+      req: {
+        user: { id: "u-owner" },
+        params: { workspaceId: "ws-1" },
+        body: VALID_CREATE_BODY,
+      },
+    },
+    {
+      name: "getWorkspaceMonitors",
+      errorKey: "monitorFindMany",
+      message: "Failed to fetch monitors",
+      req: {
+        user: { id: "u-owner" },
+        params: { workspaceId: "ws-1" },
+      },
+    },
+    {
+      name: "getMonitorById",
+      errorKey: "monitorFindFirst",
+      message: "Failed to fetch monitor",
+      req: {
+        user: { id: "u-owner" },
+        params: { workspaceId: "ws-1", monitorId: "mon-1" },
+      },
+    },
+    {
+      name: "updateMonitor",
+      errorKey: "monitorUpdate",
+      message: "Failed to update monitor",
+      req: {
+        user: { id: "u-owner" },
+        params: { workspaceId: "ws-1", monitorId: "mon-1" },
+        body: { intervalSeconds: 120 },
+      },
+    },
+    {
+      name: "deleteMonitor",
+      errorKey: "monitorDelete",
+      message: "Failed to delete monitor",
+      req: {
+        user: { id: "u-owner" },
+        params: { workspaceId: "ws-1", monitorId: "mon-1" },
+      },
+    },
+  ];
+
+  await withSilencedConsoleError(async () => {
+    for (const testCase of cases) {
+      const { controller, calls } = createDeps({
+        memberships: DEFAULT_MEMBERSHIPS,
+        monitors: DEFAULT_MONITORS,
+        errors: { [testCase.errorKey]: sensitiveError },
+      });
+      const res = createMockRes();
+
+      await controller[testCase.name](testCase.req, res);
+
+      assert.equal(res.statusCode, 500, `expected 500 for ${testCase.name}`);
+      assert.deepEqual(res.body, {
+        success: false,
+        message: testCase.message,
+      });
+      assert.equal(JSON.stringify(res.body).includes("db.internal"), false);
+      assert.equal(calls.schedule.length, 0);
+      assert.equal(calls.removeSchedule.length, 0);
+    }
+  });
+});
+
+test("returns 404 when updateMonitor or deleteMonitor hits a missing record (P2025)", async () => {
+  const notFoundError = Object.assign(new Error("Record to update not found"), {
+    code: "P2025",
+  });
+
+  const updateDeps = createDeps({
+    memberships: DEFAULT_MEMBERSHIPS,
+    monitors: DEFAULT_MONITORS,
+    errors: { monitorUpdate: notFoundError },
+  });
+  const updateRes = createMockRes();
+  await updateDeps.controller.updateMonitor(
+    {
+      user: { id: "u-owner" },
+      params: { workspaceId: "ws-1", monitorId: "mon-1" },
+      body: { intervalSeconds: 120 },
+    },
+    updateRes
+  );
+  assert.equal(updateRes.statusCode, 404);
+  assert.deepEqual(updateRes.body, {
+    success: false,
+    message: "Monitor not found",
+  });
+  assert.equal(updateDeps.calls.schedule.length, 0);
+
+  const deleteDeps = createDeps({
+    memberships: DEFAULT_MEMBERSHIPS,
+    monitors: DEFAULT_MONITORS,
+    errors: { monitorDelete: notFoundError },
+  });
+  const deleteRes = createMockRes();
+  await deleteDeps.controller.deleteMonitor(
+    {
+      user: { id: "u-owner" },
+      params: { workspaceId: "ws-1", monitorId: "mon-1" },
+    },
+    deleteRes
+  );
+  assert.equal(deleteRes.statusCode, 404);
+  assert.deepEqual(deleteRes.body, {
+    success: false,
+    message: "Monitor not found",
+  });
+  assert.equal(deleteDeps.calls.removeSchedule.length, 0);
 });

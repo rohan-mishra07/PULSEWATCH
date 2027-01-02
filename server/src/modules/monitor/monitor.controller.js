@@ -277,6 +277,13 @@ export function createMonitorController({
         monitor,
       });
     } catch (error) {
+      if (error?.code === "P2025") {
+        return res.status(404).json({
+          success: false,
+          message: "Monitor not found",
+        });
+      }
+
       console.error("Update monitor error:", error);
 
       return res.status(500).json({
@@ -341,6 +348,13 @@ export function createMonitorController({
         message: "Monitor deleted successfully",
       });
     } catch (error) {
+      if (error?.code === "P2025") {
+        return res.status(404).json({
+          success: false,
+          message: "Monitor not found",
+        });
+      }
+
       console.error("Delete monitor error:", error);
 
       return res.status(500).json({
